@@ -47,7 +47,7 @@ def poser_question_api(requete: RequeteUtilisateur):
     # 3. Interrogation de Gemini avec Try/Except
     try:
         reponse = client_gemini.models.generate_content(
-            model="gemini-3.8-flash",
+            model="gemini-2.5-flash",
             contents=prompt
         )
         texte_final = reponse.text

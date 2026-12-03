@@ -42,4 +42,6 @@ jobs:
         service: api-rag-bce
         image: europe-west1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/mon-repo-rag/api-rag:latest
         region: europe-west1
+        env_vars: |
+          GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
         flags: '--allow-unauthenticated --memory=2Gi --cpu=2 --timeout=600'
