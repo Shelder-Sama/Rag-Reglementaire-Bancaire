@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # 5. On expose le port 8000 pour que le Cloud puisse communiquer avec FastAPI
-EXPOSE 8000
+EXPOSE 8080
 
 # 6. Commande de démarrage de l'API
-CMD ["uvicorn", "5_api:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "4_api:app", "--host", "0.0.0.0", "--port", "8080"]
