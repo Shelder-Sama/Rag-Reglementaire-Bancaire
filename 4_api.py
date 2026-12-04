@@ -48,7 +48,7 @@ def poser_question_api(requete: RequeteUtilisateur):
     # 3. Interrogation de Gemini avec affichage de l'erreur réelle
     try:
         reponse = client_gemini.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=prompt
         )
         texte_final = reponse.text
