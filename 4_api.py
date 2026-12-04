@@ -8,10 +8,15 @@ from google import genai
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-# Chargement des variables
+# Chargement des variables (nettoyage des espaces éventuels autour de la clé)
 load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY")
+api_key = os.getenv("GEMINI_API_KEY", "").strip()
 client_gemini = genai.Client(api_key=api_key)
+
+# Initialisation globale de ChromaDB (chargé une seule fois au démarrage)
+client_chroma = chromadb.PersistentClient(path="./data/chroma")
+modele_embeddings = embedding_functions.SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
+collection = client_chroma.get_collection(name="reglementation", embedding_function=modele_embeddings)
 
 # Initialisation de l'API
 app = FastAPI(
@@ -19,20 +24,16 @@ app = FastAPI(
     description="Moteur de recherche sémantique basé sur Gemini et ChromaDB."
 )
 
-# On définit le format que l'API attend
+# Format attendu par l'API
 class RequeteUtilisateur(BaseModel):
     question: str
 
-# Création de la "porte d'entrée" /ask
+# Route principale /ask
 @app.post("/ask")
 def poser_question_api(requete: RequeteUtilisateur):
     question_posee = requete.question
     
     # 1. Recherche Vectorielle (ChromaDB)
-    client_chroma = chromadb.PersistentClient(path="./data/chroma")
-    modele_embeddings = embedding_functions.SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
-    collection = client_chroma.get_collection(name="reglementation", embedding_function=modele_embeddings)
-    
     resultats = collection.query(query_texts=[question_posee], n_results=3)
     contexte = "\n\n---\n\n".join(resultats['documents'][0])
     
@@ -44,7 +45,7 @@ def poser_question_api(requete: RequeteUtilisateur):
     Question : {question_posee}
     """
     
-    # 3. Interrogation de Gemini avec Try/Except
+    # 3. Interrogation de Gemini avec affichage de l'erreur réelle
     try:
         reponse = client_gemini.models.generate_content(
             model="gemini-2.5-flash",
@@ -53,12 +54,12 @@ def poser_question_api(requete: RequeteUtilisateur):
         texte_final = reponse.text
         statut = "succès"
     except Exception as e:
-        texte_final = "Erreur API : Les serveurs de Google sont actuellement indisponibles (503)."
+        print("ERREUR GEMINI :", e)
+        texte_final = f"Erreur API : {str(e)}"
         statut = "erreur"
     
     # 4. Traçabilité (DuckDB)
     connexion = duckdb.connect("./data/historique.duckdb")
-    # On ajoute la table si elle n'existe pas
     connexion.execute("""
         CREATE TABLE IF NOT EXISTS logs_requetes (
             date_requete TIMESTAMP,
@@ -72,7 +73,7 @@ def poser_question_api(requete: RequeteUtilisateur):
     )
     connexion.close()
     
-    # 5. La réponse que l'API renvoie à l'utilisateur
+    # 5. Réponse de l'API
     return {
         "question": question_posee,
         "reponse": texte_final,
