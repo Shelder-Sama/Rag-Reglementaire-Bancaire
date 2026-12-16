@@ -209,6 +209,17 @@ def afficher_reponse(r):
             st.markdown("".join(cartes), unsafe_allow_html=True)
 
 
+def executer_js(code):
+    """Exécute un petit script dans la page (plusieurs fois, car Streamlit redéfile après le rendu)."""
+    script = ("<script>const doc = window.parent.document;"
+              "[150, 600, 1200].forEach(t => setTimeout(() => {" + code + "}, t));</script>")
+    if hasattr(st, "iframe"):  # Streamlit récent
+        st.iframe(script, height=1)
+    else:
+        import streamlit.components.v1 as components
+        components.html(script, height=0)
+
+
 AVATARS = {"user": ":material/person:", "assistant": ":material/gavel:"}
 
 # ---------- Données de l'en-tête ----------
@@ -282,13 +293,7 @@ if not st.session_state.messages and question_choisie is None:
                 unsafe_allow_html=True)
 
     # Streamlit colle la page au champ de saisie : on remonte en haut pour afficher le titre.
-    script = ("<script>[150, 600, 1200].forEach(t => setTimeout(() => {"
-              "const m = window.parent.document.querySelector('.stMain'); if (m) m.scrollTo(0, 0);}, t));</script>")
-    if hasattr(st, "iframe"):  # Streamlit récent
-        st.iframe(script, height=1)
-    else:
-        import streamlit.components.v1 as components
-        components.html(script, height=0)
+    executer_js("const m = doc.querySelector('.stMain'); if (m) m.scrollTo(0, 0);")
     st.markdown('<div class="section-label">Questions suggérées</div>', unsafe_allow_html=True)
     cols = st.columns(2)
     for i, (etiquette, q) in enumerate(SUGGESTIONS):
@@ -303,6 +308,11 @@ for m in st.session_state.messages:
         else:
             afficher_reponse(m["contenu"])
 
+# Après une nouvelle réponse : amener la dernière question en haut de l'écran pour lire la réponse en entier
+if st.session_state.pop("defiler", False):
+    executer_js("const q = doc.querySelectorAll('[data-testid=\"stChatMessage\"]');"
+                "if (q.length >= 2) q[q.length - 2].scrollIntoView({block: 'start', behavior: 'smooth'});")
+
 saisie = st.chat_input("Posez votre question sur la réglementation…")
 question = (saisie or question_choisie or "").strip()
 
@@ -315,6 +325,7 @@ if len(question) >= 3:
             r = repondre(question, n_sources)
         afficher_reponse(r)
     st.session_state.messages.append({"role": "assistant", "contenu": r})
+    st.session_state.defiler = True
     st.rerun()
 
 st.markdown('<div class="footer">Réponses générées par IA à partir des documents indexés : vérifiez toujours '

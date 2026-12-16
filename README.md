@@ -11,7 +11,9 @@
 ![DuckDB](https://img.shields.io/badge/Logs-DuckDB-c9962b?logo=duckdb&logoColor=white)
 ![Cloud Run](https://img.shields.io/badge/Déploiement-Cloud%20Run-0b1f3a?logo=googlecloud&logoColor=white)
 
-<img src="docs/apercu.png" alt="Aperçu de l'interface" width="820">
+🔗 **Démo en ligne :** [Ouvrir l'application Streamlit](https://rag-reglementaire-bancaire-aqxtwttpt8ebqy99nbbcch.streamlit.app/)
+
+<img src="docs/apercu-streamlit.png" alt="Aperçu de l'application Streamlit" width="820">
 
 </div>
 
@@ -47,8 +49,8 @@ flowchart LR
 | `2_embeded.py` | Calcul des embeddings et création de la collection ChromaDB |
 | `3_rag.py` | Version en ligne de commande du pipeline (test rapide) |
 | `4_api.py` | API FastAPI + interface web |
-| `static/index.html` | Interface web (HTML/CSS/JS sans dépendance) |
-| `streamlit_app.py` | Version Streamlit (déployable sur Streamlit Community Cloud) |
+| `static/index.html` | Interface web de l'API (HTML/CSS/JS sans dépendance) — [aperçu](docs/apercu.png) |
+| `streamlit_app.py`, `assets/style.css`, `.streamlit/` | Version Streamlit (démo en ligne), même charte que le projet CRM_churn |
 | `Dockerfile`, `.github/workflows/deploy.yml` | Image Docker et déploiement continu sur Google Cloud Run |
 
 ## Démarrage rapide
