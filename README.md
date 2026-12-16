@@ -48,6 +48,7 @@ flowchart LR
 | `3_rag.py` | Version en ligne de commande du pipeline (test rapide) |
 | `4_api.py` | API FastAPI + interface web |
 | `static/index.html` | Interface web (HTML/CSS/JS sans dépendance) |
+| `streamlit_app.py` | Version Streamlit (déployable sur Streamlit Community Cloud) |
 | `Dockerfile`, `.github/workflows/deploy.yml` | Image Docker et déploiement continu sur Google Cloud Run |
 
 ## Démarrage rapide
@@ -67,6 +68,24 @@ Avec Docker :
 docker build -t rag-bce .
 docker run -p 8080:8080 -e GEMINI_API_KEY=votre_cle rag-bce   # http://localhost:8080
 ```
+
+## Version Streamlit
+
+En local :
+
+```bash
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # puis renseigner la clé
+streamlit run streamlit_app.py
+```
+
+Sur **Streamlit Community Cloud** ([share.streamlit.io](https://share.streamlit.io)) :
+
+1. *Create app* → choisir ce dépôt, la branche et le fichier `streamlit_app.py` ;
+2. *Advanced settings* → Python 3.10 à 3.12, et dans **Secrets** : `GEMINI_API_KEY = "…"` ;
+3. *Deploy*. Le premier démarrage est long (installation de PyTorch et téléchargement du modèle d'embeddings).
+
+> Sur Streamlit Cloud, le disque n'est pas persistant : l'historique DuckDB repart de la
+> version du dépôt à chaque redémarrage de l'application.
 
 ## API
 
