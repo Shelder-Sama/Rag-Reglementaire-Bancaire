@@ -22,6 +22,10 @@ from chromadb.utils import embedding_functions
 from google import genai
 
 MODELE_GEMINI = "gemini-3.5-flash-lite"
+# Modèles de secours si le principal est saturé (503) ou indisponible.
+# Les alias « -latest » pointent toujours vers la version Flash courante de Google.
+MODELES_SECOURS = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+ERREURS_TEMPORAIRES = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "overloaded", "high demand")
 CHEMIN_HISTORIQUE = "./data/historique.duckdb"
 SUGGESTIONS = [
     ("Périmètre", "Quels sont les principaux portefeuilles concernés par cet exercice de credit underwriting ?"),
@@ -49,6 +53,9 @@ st.markdown("""
   .main .stButton button { border:1px solid #e3e0d8; border-radius:14px; background:#fff;
     text-align:left; min-height:84px; }
   .main .stButton button:hover { border-color:#c9962b; color:#0b1f3a; }
+  .badge { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border-radius:99px;
+    background:rgba(255,255,255,.08); font-size:13px; color:#d7deea; margin:4px 0 12px; }
+  .pastille { width:8px; height:8px; border-radius:50%; background:#4fc38a; box-shadow:0 0 0 3px rgba(79,195,138,.2); }
   [data-testid="stChatInput"] textarea { color:#1c2433; }
   .source { border:1px solid #e3e0d8; border-radius:10px; padding:10px 14px; background:#fcfbf8;
     font-size:13px; color:#3c4557; margin-bottom:8px; white-space:pre-wrap; }
@@ -145,13 +152,34 @@ Question : {question}
                  f"sous la forme `GEMINI_API_KEY = \"votre_clé\"`. Secrets trouvés : {noms}.")
         ok = False
     else:
-        try:
-            texte, ok = client.models.generate_content(model=MODELE_GEMINI, contents=prompt).text, True
-        except Exception as e:
-            print("ERREUR GEMINI :", e)
-            texte, ok = f"Erreur API : {e}", False
+        texte, ok, modele = interroger_gemini(client, prompt)
     journaliser(question, texte)
-    return {"reponse": texte, "ok": ok, "sources": sources, "duree": time.perf_counter() - debut}
+    return {"reponse": texte, "ok": ok, "sources": sources, "duree": time.perf_counter() - debut,
+            "modele": modele}
+
+
+def interroger_gemini(client, prompt):
+    """Essaie le modèle principal (avec 2 nouvelles tentatives si Google est saturé), puis les modèles de secours."""
+    derniere_erreur = None
+    for modele in [MODELE_GEMINI] + MODELES_SECOURS:
+        tentatives = 3 if modele == MODELE_GEMINI else 1
+        for essai in range(tentatives):
+            try:
+                return client.models.generate_content(model=modele, contents=prompt).text, True, modele
+            except Exception as e:
+                print(f"ERREUR GEMINI ({modele}, essai {essai + 1}) :", e)
+                derniere_erreur = e
+                if not any(m in str(e) for m in ERREURS_TEMPORAIRES):
+                    break  # erreur non temporaire (modèle inconnu, clé refusée…) : modèle suivant
+                if essai < tentatives - 1:
+                    time.sleep(1.5 * (essai + 1))
+    message = str(derniere_erreur)
+    if any(m in message for m in ERREURS_TEMPORAIRES):
+        return ("Les serveurs Gemini de Google sont saturés pour le moment (erreur 503). "
+                "Réessayez dans une minute : les passages sources ci-dessous restent consultables."), False, None
+    if "API key" in message or "PERMISSION_DENIED" in message or "401" in message or "403" in message:
+        return "Google refuse la clé Gemini : vérifiez la valeur de GEMINI_API_KEY dans les Secrets.", False, None
+    return f"Erreur API : {message}", False, None
 
 
 def afficher_reponse(r):
@@ -159,7 +187,7 @@ def afficher_reponse(r):
         st.markdown(r["reponse"])
     else:
         st.error(r["reponse"])
-    st.caption(f"{r['duree']:.1f} s · {MODELE_GEMINI}")
+    st.caption(f"{r['duree']:.1f} s" + (f" · {r['modele']}" if r.get("modele") else ""))
     if r["sources"]:
         with st.expander(f"📑 Voir les {len(r['sources'])} sources"):
             for i, s in enumerate(r["sources"], 1):
@@ -179,7 +207,8 @@ with st.sidebar:
     st.markdown("## § RAG Réglementaire")
     st.caption("Assistant de recherche sur la supervision bancaire européenne (BCE / EBA)")
     try:
-        st.success(f"En ligne · {charger_collection().count()} passages indexés")
+        st.markdown(f'<div class="badge"><span class="pastille"></span>En ligne · '
+                    f'{charger_collection().count()} passages indexés</div>', unsafe_allow_html=True)
     except Exception as e:
         st.error(f"Base vectorielle indisponible : {e}")
     n_sources = st.slider("Nombre de sources", 1, 8, 3)
