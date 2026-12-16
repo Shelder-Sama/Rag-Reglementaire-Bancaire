@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Réglementaire · BCE</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b1f3a'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='%23e8b64c' font-family='Georgia'>§</text></svg>">
+<style>
+  :root {
+    --navy: #0b1f3a;
+    --navy-2: #13294b;
+    --ink: #1c2433;
+    --muted: #5d6779;
+    --line: #e3e0d8;
+    --paper: #faf8f3;
+    --card: #ffffff;
+    --gold: #c9962b;
+    --gold-soft: #f6ecd3;
+    --ok: #2f7d5b;
+    --err: #b23b3b;
+    --radius: 14px;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.6 var(--sans);
+    color: var(--ink);
+    background: var(--paper);
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    grid-template-rows: 100%;
+  }
+
+  /* ---------- Barre latérale ---------- */
+  aside {
+    background: var(--navy);
+    color: #d7deea;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .brand { padding: 26px 24px 20px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .brand-mark {
+    width: 42px; height: 42px; border-radius: 11px;
+    background: linear-gradient(145deg, #183563, var(--navy-2));
+    border: 1px solid rgba(232,182,76,.45);
+    display: grid; place-items: center;
+    font: 22px var(--serif); color: #e8b64c;
+    margin-bottom: 14px;
+  }
+  .brand h1 { font: 600 20px/1.25 var(--serif); color: #fff; margin: 0; letter-spacing: .2px; }
+  .brand p { margin: 6px 0 0; font-size: 13px; color: #9fb0c8; }
+  .status {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-top: 14px; padding: 4px 10px; border-radius: 99px;
+    background: rgba(255,255,255,.06); font-size: 12px; color: #b9c6da;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #8a94a6; }
+  .dot.ok { background: #4fc38a; box-shadow: 0 0 0 3px rgba(79,195,138,.18); }
+  .dot.err { background: #e06666; }
+
+  .side-section { padding: 18px 24px 6px; }
+  .side-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1.4px;
+    color: #7f92ad; margin: 0 0 10px;
+  }
+  .history { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+  .history button {
+    display: block; width: 100%; text-align: left;
+    background: none; border: 0; color: #cdd6e4;
+    padding: 9px 12px; border-radius: 9px; cursor: pointer;
+    font: 13.5px/1.4 var(--sans);
+  }
+  .history button:hover { background: rgba(255,255,255,.07); color: #fff; }
+  .history time { display: block; font-size: 11px; color: #7487a3; margin-top: 2px; }
+  .history .empty { color: #7487a3; font-size: 13px; padding: 4px 12px; }
+  .side-foot {
+    padding: 14px 24px; border-top: 1px solid rgba(255,255,255,.08);
+    font-size: 12px; color: #7f92ad; display: flex; justify-content: space-between;
+  }
+  .side-foot a { color: #e8b64c; text-decoration: none; }
+  .side-foot a:hover { text-decoration: underline; }
+
+  /* ---------- Zone principale ---------- */
+  main { display: flex; flex-direction: column; min-width: 0; height: 100%; }
+  #fil { flex: 1; overflow-y: auto; padding: 40px 24px 24px; scroll-behavior: smooth; }
+  .col { max-width: 800px; margin: 0 auto; }
+
+  .hero { text-align: center; padding: 6vh 0 10px; }
+  .hero .eyebrow {
+    display: inline-block; font-size: 12px; letter-spacing: 1.6px; text-transform: uppercase;
+    color: var(--gold); background: var(--gold-soft); padding: 4px 12px; border-radius: 99px;
+  }
+  .hero h2 {
+    font: 600 clamp(28px, 4vw, 40px)/1.15 var(--serif);
+    color: var(--navy); margin: 18px 0 12px; letter-spacing: -.3px;
+  }
+  .hero p { color: var(--muted); max-width: 560px; margin: 0 auto; }
+  .suggestions {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 12px; margin-top: 34px; text-align: left;
+  }
+  .suggestions button {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; cursor: pointer; font: 14px/1.45 var(--sans); color: var(--ink);
+    text-align: left; transition: border-color .15s, transform .15s;
+  }
+  .suggestions button:hover { border-color: var(--gold); transform: translateY(-2px); }
+  .suggestions small { display: block; color: var(--gold); font-size: 11.5px; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 6px; }
+
+  .msg { margin: 0 0 26px; animation: arrive .25s ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .msg.user .bulle {
+    background: var(--navy); color: #fff; padding: 12px 18px;
+    border-radius: 18px 18px 4px 18px; max-width: 80%; white-space: pre-wrap;
+  }
+  .msg.bot .carte {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 24px; position: relative;
+  }
+  .msg.bot .carte::before {
+    content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 3px;
+    background: var(--gold); border-radius: 0 3px 3px 0;
+  }
+  .msg.bot.erreur .carte::before { background: var(--err); }
+  .entete {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    font-size: 12.5px; color: var(--muted);
+  }
+  .entete .avatar {
+    width: 26px; height: 26px; border-radius: 7px; background: var(--navy);
+    color: #e8b64c; display: grid; place-items: center; font: 14px var(--serif);
+  }
+  .entete strong { color: var(--ink); font-weight: 600; }
+  .entete .meta { margin-left: auto; }
+
+  .reponse h3, .reponse h4 { font-family: var(--serif); color: var(--navy); margin: 14px 0 6px; }
+  .reponse p { margin: 0 0 10px; }
+  .reponse ul, .reponse ol { margin: 0 0 10px; padding-left: 22px; }
+  .reponse li { margin: 3px 0; }
+  .reponse li::marker { color: var(--gold); }
+  .reponse code { background: #f2efe7; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .reponse strong { color: var(--navy); }
+
+  .outils { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .outils button {
+    background: none; border: 1px solid var(--line); border-radius: 99px;
+    padding: 5px 12px; font: 12.5px var(--sans); color: var(--muted); cursor: pointer;
+  }
+  .outils button:hover { border-color: var(--navy); color: var(--navy); }
+
+  .sources { margin-top: 14px; display: none; }
+  .sources.ouvert { display: grid; gap: 10px; }
+  .source {
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fcfbf8;
+    font-size: 13px; color: #3c4557;
+  }
+  .source-tete { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+  .jauge { flex: 0 0 90px; height: 5px; background: #ece8de; border-radius: 3px; overflow: hidden; }
+  .jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #e2b553); }
+  .source p { margin: 0; max-height: 7.5em; overflow: hidden; position: relative; white-space: pre-wrap; }
+  .source.deplie p { max-height: none; }
+  .source button { background: none; border: 0; color: var(--gold); cursor: pointer; padding: 6px 0 0; font: 12px var(--sans); }
+
+  .attente { display: flex; gap: 6px; padding: 6px 0; }
+  .attente span { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); animation: pulse 1.2s infinite ease-in-out; }
+  .attente span:nth-child(2) { animation-delay: .15s; }
+  .attente span:nth-child(3) { animation-delay: .3s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: none; } }
+  .etape { font-size: 13px; color: var(--muted); }
+
+  /* ---------- Saisie ---------- */
+  .saisie { padding: 14px 24px 22px; background: linear-gradient(rgba(250,248,243,0), var(--paper) 30%); }
+  form {
+    display: flex; gap: 10px; align-items: flex-end;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 10px 10px 10px 18px; box-shadow: 0 6px 24px rgba(11,31,58,.06);
+  }
+  form:focus-within { border-color: #b9a77d; }
+  textarea {
+    flex: 1; border: 0; outline: 0; resize: none; background: none;
+    font: 15px/1.5 var(--sans); color: var(--ink); max-height: 180px; padding: 6px 0;
+  }
+  #envoyer {
+    width: 42px; height: 42px; border-radius: 12px; border: 0; cursor: pointer;
+    background: var(--navy); color: #fff; display: grid; place-items: center; flex: none;
+    transition: background .15s;
+  }
+  #envoyer:hover { background: #1b3a6b; }
+  #envoyer:disabled { background: #a8b1c0; cursor: default; }
+  .note { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  @media (max-width: 860px) {
+    body { grid-template-columns: 1fr; }
+    aside { display: none; }
+    .suggestions { grid-template-columns: 1fr; }
+    #fil { padding-top: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="brand">
+    <div class="brand-mark">§</div>
+    <h1>RAG Réglementaire</h1>
+    <p>Assistant de recherche sur la supervision bancaire européenne (BCE / EBA)</p>
+    <div class="status"><span class="dot" id="dot"></span><span id="statut">Connexion…</span></div>
+  </div>
+  <div class="side-section"><p class="side-title">Questions récentes</p></div>
+  <div class="history" id="historique"><div class="empty">Chargement…</div></div>
+  <div class="side-foot">
+    <span>Gemini · ChromaDB · DuckDB</span>
+    <a href="/docs" target="_blank" rel="noopener">API ↗</a>
+  </div>
+</aside>
+
+<main>
+  <div id="fil">
+    <div class="col" id="conversation">
+      <section class="hero" id="accueil">
+        <span class="eyebrow">Supervision bancaire · BCE</span>
+        <h2>Interrogez les textes réglementaires</h2>
+        <p>Chaque réponse est rédigée à partir des passages les plus pertinents des documents
+           indexés, et ces sources restent consultables sous la réponse.</p>
+        <div class="suggestions">
+          <button data-q="Quels sont les principaux portefeuilles concernés par cet exercice de credit underwriting ?">
+            <small>Périmètre</small>Quels portefeuilles sont couverts par l'exercice de credit underwriting ?</button>
+          <button data-q="Quelles faiblesses la BCE a-t-elle relevées dans les critères d'octroi de crédit des banques ?">
+            <small>Constats</small>Quelles faiblesses la BCE relève-t-elle dans l'octroi de crédit ?</button>
+          <button data-q="Quelles sont les attentes de la BCE en matière de tarification ajustée au risque ?">
+            <small>Attentes</small>Que demande la BCE sur la tarification ajustée au risque ?</button>
+          <button data-q="Comment la BCE évalue-t-elle l'appétit pour le risque de crédit des banques ?">
+            <small>Gouvernance</small>Comment l'appétit pour le risque de crédit est-il évalué ?</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="saisie">
+    <div class="col">
+      <form id="formulaire">
+        <textarea id="question" rows="1" placeholder="Posez votre question sur la réglementation…" maxlength="1000" required></textarea>
+        <button id="envoyer" type="submit" aria-label="Envoyer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <p class="note">Les réponses sont générées par IA à partir des documents indexés : vérifiez toujours le texte source.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var fil = document.getElementById("fil");
+  var conv = document.getElementById("conversation");
+  var form = document.getElementById("formulaire");
+  var champ = document.getElementById("question");
+  var bouton = document.getElementById("envoyer");
+  var enCours = false;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // Mini-rendu Markdown (le texte est échappé avant toute mise en forme)
+  function inline(s) {
+    return s
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  }
+  function markdown(texte) {
+    var lignes = esc(texte).split("\n"), html = "", liste = null, para = [];
+    function fermerPara() { if (para.length) { html += "<p>" + inline(para.join("<br>")) + "</p>"; para = []; } }
+    function fermerListe() { if (liste) { html += "</" + liste + ">"; liste = null; } }
+    lignes.forEach(function (l) {
+      var m;
+      if ((m = l.match(/^\s*#{1,6}\s+(.*)/))) { fermerPara(); fermerListe(); html += "<h4>" + inline(m[1]) + "</h4>"; }
+      else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { fermerPara(); if (liste !== "ul") { fermerListe(); html += "<ul>"; liste = "ul"; } html += "<li>" + inline(m[1]) + "</li>"; }
+      else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { fermerPara(); if (liste !== "ol") { fermerListe(); html += "<ol>"; liste = "ol"; } html += "<li>" + inline(m[1]) + "</li>"; }
+      else if (!l.trim()) { fermerPara(); fermerListe(); }
+      else { fermerListe(); para.push(l); }
+    });
+    fermerPara(); fermerListe();
+    return html;
+  }
+
+  function defiler() { fil.scrollTop = fil.scrollHeight; }
+
+  function ajouterUtilisateur(q) {
+    var d = document.createElement("div");
+    d.className = "msg user";
+    d.innerHTML = '<div class="bulle">' + esc(q) + "</div>";
+    conv.appendChild(d);
+  }
+
+  function carteBot() {
+    var d = document.createElement("div");
+    d.className = "msg bot";
+    d.innerHTML = '<div class="carte"><div class="entete"><span class="avatar">§</span><strong>Assistant réglementaire</strong><span class="meta"></span></div>' +
+      '<div class="corps"><div class="attente"><span></span><span></span><span></span></div><div class="etape">Recherche des passages pertinents…</div></div></div>';
+    conv.appendChild(d);
+    return d;
+  }
+
+  function afficherReponse(carte, data) {
+    var corps = carte.querySelector(".corps");
+    if (data.statut !== "succès") carte.classList.add("erreur");
+    var meta = [];
+    if (data.duree_ms) meta.push((data.duree_ms / 1000).toFixed(1) + " s");
+    if (data.modele) meta.push(data.modele);
+    carte.querySelector(".meta").textContent = meta.join(" · ");
+
+    var sources = data.sources || [];
+    var html = '<div class="reponse">' + markdown(data.reponse || "") + "</div>";
+    html += '<div class="outils">';
+    if (sources.length) html += '<button data-action="sources">📑 Voir les ' + sources.length + " sources</button>";
+    html += '<button data-action="copier">Copier la réponse</button></div>';
+    html += '<div class="sources">' + sources.map(function (s, i) {
+      var p = s.pertinence == null ? null : Math.round(s.pertinence * 100);
+      return '<div class="source"><div class="source-tete"><strong>Extrait ' + (i + 1) + "</strong>" +
+        (p == null ? "" : '<span class="jauge"><i style="width:' + p + '%"></i></span><span>' + p + " % de proximité</span>") +
+        '</div><p>' + esc(s.extrait) + '</p><button data-action="deplier">Lire tout l\'extrait</button></div>';
+    }).join("") + "</div>";
+    corps.innerHTML = html;
+
+    corps.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      var a = b.getAttribute("data-action");
+      if (a === "sources") {
+        var ouvert = corps.querySelector(".sources").classList.toggle("ouvert");
+        b.textContent = ouvert ? "Masquer les sources" : "📑 Voir les " + sources.length + " sources";
+      } else if (a === "copier") {
+        navigator.clipboard.writeText(data.reponse || "").then(function () {
+          b.textContent = "Copié ✓";
+          setTimeout(function () { b.textContent = "Copier la réponse"; }, 1600);
+        });
+      } else if (a === "deplier") {
+        var deplie = b.parentNode.classList.toggle("deplie");
+        b.textContent = deplie ? "Réduire" : "Lire tout l'extrait";
+      }
+    });
+  }
+
+  function poser(q) {
+    q = q.trim();
+    if (q.length < 3 || enCours) return;
+    enCours = true; bouton.disabled = true;
+    var accueil = document.getElementById("accueil");
+    if (accueil) accueil.remove();
+    ajouterUtilisateur(q);
+    var carte = carteBot();
+    defiler();
+    var minuteur = setTimeout(function () {
+      var e = carte.querySelector(".etape");
+      if (e) e.textContent = "Rédaction de la réponse par Gemini…";
+    }, 1200);
+
+    fetch("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q })
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error("Le serveur a répondu " + r.status);
+        return r.json();
+      })
+      .then(function (data) { afficherReponse(carte, data); chargerHistorique(); })
+      .catch(function (err) {
+        afficherReponse(carte, { statut: "erreur", reponse: "Impossible de joindre l'API : " + err.message });
+      })
+      .finally(function () {
+        clearTimeout(minuteur);
+        enCours = false; bouton.disabled = false;
+        defiler(); champ.focus();
+      });
+  }
+
+  // Saisie
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var q = champ.value;
+    champ.value = ""; ajuster();
+    poser(q);
+  });
+  champ.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+  function ajuster() { champ.style.height = "auto"; champ.style.height = Math.min(champ.scrollHeight, 180) + "px"; }
+  champ.addEventListener("input", ajuster);
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-q]");
+    if (b) poser(b.getAttribute("data-q"));
+  });
+
+  // Historique (DuckDB)
+  function chargerHistorique() {
+    var zone = document.getElementById("historique");
+    fetch("/historique?limite=15").then(function (r) { return r.json(); }).then(function (items) {
+      if (!items.length) { zone.innerHTML = '<div class="empty">Aucune question pour l\'instant.</div>'; return; }
+      zone.innerHTML = items.map(function (it) {
+        var d = new Date(it.date);
+        return '<button data-q="' + esc(it.question) + '" title="Reposer cette question">' + esc(it.question) +
+          "<time>" + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " · " +
+          d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</time></button>";
+      }).join("");
+    }).catch(function () { zone.innerHTML = '<div class="empty">Historique indisponible.</div>'; });
+  }
+
+  // État de l'API
+  fetch("/health").then(function (r) { return r.json(); }).then(function (h) {
+    document.getElementById("dot").className = "dot ok";
+    document.getElementById("statut").textContent = "En ligne · " + h.passages_indexes + " passages indexés";
+  }).catch(function () {
+    document.getElementById("dot").className = "dot err";
+    document.getElementById("statut").textContent = "API injoignable";
+  });
+
+  chargerHistorique();
+  champ.focus();
+})();
+</script>
+</body>
+</html>
