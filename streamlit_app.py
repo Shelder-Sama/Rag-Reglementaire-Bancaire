@@ -49,6 +49,7 @@ st.markdown("""
   .main .stButton button { border:1px solid #e3e0d8; border-radius:14px; background:#fff;
     text-align:left; min-height:84px; }
   .main .stButton button:hover { border-color:#c9962b; color:#0b1f3a; }
+  [data-testid="stChatInput"] textarea { color:#1c2433; }
   .source { border:1px solid #e3e0d8; border-radius:10px; padding:10px 14px; background:#fcfbf8;
     font-size:13px; color:#3c4557; margin-bottom:8px; white-space:pre-wrap; }
 </style>
@@ -63,11 +64,20 @@ def charger_collection():
     return client.get_collection(name="reglementation", embedding_function=emb)
 
 
-@st.cache_resource
-def charger_gemini():
+def lire_cle_gemini():
+    """Relue à chaque question : une clé ajoutée dans les Secrets après le démarrage est prise en compte."""
     cle = ""
     try:
-        cle = st.secrets.get("GEMINI_API_KEY", "")
+        secrets = dict(st.secrets)
+        # Accepte aussi la clé rangée dans une section ([general], [gemini]…) ou en minuscules
+        candidats = [secrets] + [v for v in secrets.values() if hasattr(v, "keys")]
+        for bloc in candidats:
+            for nom, valeur in dict(bloc).items():
+                if str(nom).upper() == "GEMINI_API_KEY" and isinstance(valeur, str):
+                    cle = valeur
+                    break
+            if cle:
+                break
     except Exception:  # pas de fichier secrets.toml en local
         pass
     cle = (cle or os.getenv("GEMINI_API_KEY", "")).strip()
@@ -75,7 +85,12 @@ def charger_gemini():
         from dotenv import load_dotenv
         load_dotenv()
         cle = os.getenv("GEMINI_API_KEY", "").strip()
-    return genai.Client(api_key=cle) if cle else None
+    return cle.strip('"').strip("'")
+
+
+@st.cache_resource
+def client_gemini(cle):
+    return genai.Client(api_key=cle)
 
 
 def journaliser(question, reponse):
@@ -119,7 +134,8 @@ Contexte extrait des documents officiels :
 
 Question : {question}
 """
-    client = charger_gemini()
+    cle = lire_cle_gemini()
+    client = client_gemini(cle) if cle else None
     if client is None:
         texte, ok = "Clé GEMINI_API_KEY manquante : ajoutez-la dans les *Secrets* de l'application.", False
     else:
