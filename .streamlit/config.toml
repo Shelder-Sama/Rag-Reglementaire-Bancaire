@@ -1,7 +1,23 @@
+# Même charte que le projet CRM_churn (inspirée de Campus Pro Ayiti) :
+# bleu nuit, sarcelle, corail, police Garamond.
 [theme]
-base = "light"
-primaryColor = "#c9962b"
-backgroundColor = "#faf8f3"
-secondaryBackgroundColor = "#f1ede4"
-textColor = "#1c2433"
-font = "sans serif"
+base = "dark"
+primaryColor = "#EE7A55"
+backgroundColor = "#0D1B26"
+secondaryBackgroundColor = "#132532"
+textColor = "#E8ECEF"
+borderColor = "#22374A"
+linkColor = "#2EC4B6"
+baseRadius = "10px"
+font = "EB Garamond:https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap"
+headingFont = "EB Garamond:https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap"
+baseFontSize = 17
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#0A1620"
+secondaryBackgroundColor = "#0F2A2E"
+borderColor = "#1B2D3B"
+
+[client]
+toolbarMode = "minimal"

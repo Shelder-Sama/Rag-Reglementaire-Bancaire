@@ -5,6 +5,8 @@ Lancement local : streamlit run streamlit_app.py
 import os
 import time
 import datetime
+import html
+from pathlib import Path
 
 # Streamlit Cloud peut fournir une version de sqlite trop ancienne pour ChromaDB :
 # si pysqlite3-binary est installé, on l'utilise à la place.
@@ -34,33 +36,16 @@ SUGGESTIONS = [
     ("Gouvernance", "Comment la BCE évalue-t-elle l'appétit pour le risque de crédit des banques ?"),
 ]
 
-st.set_page_config(page_title="RAG Réglementaire · BCE", page_icon="§", layout="centered")
-
-st.markdown("""
-<style>
-  .stApp { background: #faf8f3; }
-  [data-testid="stSidebar"] { background: #0b1f3a; }
-  [data-testid="stSidebar"] * { color: #d7deea; }
-  [data-testid="stSidebar"] .stButton button {
-    background: transparent; border: 0; text-align: left; justify-content: flex-start;
-    padding: 6px 8px; width: 100%;
-  }
-  [data-testid="stSidebar"] .stButton button:hover { background: rgba(255,255,255,.07); }
-  .eyebrow { display:inline-block; font-size:12px; letter-spacing:1.6px; text-transform:uppercase;
-    color:#c9962b; background:#f6ecd3; padding:4px 12px; border-radius:99px; }
-  h1.titre { font-family: Georgia, serif; color:#0b1f3a; font-weight:600; margin:.4em 0 .2em; }
-  .sous-titre { color:#5d6779; }
-  .main .stButton button { border:1px solid #e3e0d8; border-radius:14px; background:#fff;
-    text-align:left; min-height:84px; }
-  .main .stButton button:hover { border-color:#c9962b; color:#0b1f3a; }
-  .badge { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border-radius:99px;
-    background:rgba(255,255,255,.08); font-size:13px; color:#d7deea; margin:4px 0 12px; }
-  .pastille { width:8px; height:8px; border-radius:50%; background:#4fc38a; box-shadow:0 0 0 3px rgba(79,195,138,.2); }
-  [data-testid="stChatInput"] textarea { color:#1c2433; }
-  .source { border:1px solid #e3e0d8; border-radius:10px; padding:10px 14px; background:#fcfbf8;
-    font-size:13px; color:#3c4557; margin-bottom:8px; white-space:pre-wrap; }
-</style>
-""", unsafe_allow_html=True)
+ROOT = Path(__file__).resolve().parent
+st.set_page_config(
+    page_title="RAG Réglementaire · BCE",
+    page_icon=":material/gavel:",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+# Charte commune avec CRM_churn : voir .streamlit/config.toml et assets/style.css
+st.markdown(f"<style>{(ROOT / 'assets' / 'style.css').read_text(encoding='utf-8')}</style>",
+            unsafe_allow_html=True)
 
 
 # ---------- Ressources chargées une seule fois ----------
@@ -110,6 +95,16 @@ def journaliser(question, reponse):
         print("ERREUR DUCKDB :", e)
 
 
+def nombre_questions():
+    try:
+        con = duckdb.connect(CHEMIN_HISTORIQUE)
+        n = con.execute("SELECT count(*) FROM logs_requetes").fetchone()[0]
+        con.close()
+        return n
+    except Exception:
+        return 0
+
+
 def lire_historique(limite=12):
     try:
         con = duckdb.connect(CHEMIN_HISTORIQUE)
@@ -150,7 +145,7 @@ Question : {question}
             noms = "aucun (fichier de secrets introuvable)"
         texte = ("Clé GEMINI_API_KEY manquante : ajoutez-la dans les *Secrets* de l'application, "
                  f"sous la forme `GEMINI_API_KEY = \"votre_clé\"`. Secrets trouvés : {noms}.")
-        ok = False
+        ok, modele = False, None
     else:
         texte, ok, modele = interroger_gemini(client, prompt)
     journaliser(question, texte)
@@ -182,60 +177,129 @@ def interroger_gemini(client, prompt):
     return f"Erreur API : {message}", False, None
 
 
+def chip(label, valeur):
+    return f'<span class="chip">{label} <b>{html.escape(str(valeur))}</b></span>'
+
+
+def kpi(label, valeur, sous_titre, classe=""):
+    return (f'<div class="kpi"><div class="kpi-label">{label}</div>'
+            f'<div class="kpi-value {classe}">{valeur}</div><div class="kpi-sub">{sous_titre}</div></div>')
+
+
 def afficher_reponse(r):
+    st.markdown('<div class="bot-mark"></div>', unsafe_allow_html=True)  # repère CSS de la carte réponse
     if r["ok"]:
         st.markdown(r["reponse"])
     else:
-        st.error(r["reponse"])
-    st.caption(f"{r['duree']:.1f} s" + (f" · {r['modele']}" if r.get("modele") else ""))
+        st.markdown(f'<div class="alerte">{html.escape(r["reponse"])}</div>', unsafe_allow_html=True)
+    meta = [chip("Durée", f"{r['duree']:.1f} s"), chip("Sources", len(r["sources"]))]
+    if r.get("modele"):
+        meta.append(chip("Modèle", r["modele"]))
+    st.markdown(f'<div class="reponse-meta">{"".join(meta)}</div>', unsafe_allow_html=True)
     if r["sources"]:
-        with st.expander(f"📑 Voir les {len(r['sources'])} sources"):
+        with st.expander(f"Voir les {len(r['sources'])} passages sources", icon=":material/menu_book:"):
+            cartes = []
             for i, s in enumerate(r["sources"], 1):
+                jauge = ""
                 if s["pertinence"] is not None:
-                    st.progress(s["pertinence"], text=f"Extrait {i} · {round(s['pertinence'] * 100)} % de proximité")
-                else:
-                    st.markdown(f"**Extrait {i}**")
-                st.markdown(f'<div class="source">{s["extrait"].replace("<", "&lt;")}</div>', unsafe_allow_html=True)
+                    p = round(s["pertinence"] * 100)
+                    jauge = f'<span class="jauge"><i style="width:{p}%"></i></span><span>{p} % de proximité</span>'
+                cartes.append(f'<div class="source"><div class="source-tete"><b>Extrait {i}</b>{jauge}</div>'
+                              f'<div class="source-texte">{html.escape(s["extrait"])}</div></div>')
+            st.markdown("".join(cartes), unsafe_allow_html=True)
 
 
-# ---------- Barre latérale ----------
+AVATARS = {"user": ":material/person:", "assistant": ":material/gavel:"}
+
+# ---------- Données de l'en-tête ----------
 if "messages" not in st.session_state:
     st.session_state.messages = []
 question_choisie = None
 
-with st.sidebar:
-    st.markdown("## § RAG Réglementaire")
-    st.caption("Assistant de recherche sur la supervision bancaire européenne (BCE / EBA)")
-    try:
-        st.markdown(f'<div class="badge"><span class="pastille"></span>En ligne · '
-                    f'{charger_collection().count()} passages indexés</div>', unsafe_allow_html=True)
-    except Exception as e:
-        st.error(f"Base vectorielle indisponible : {e}")
-    n_sources = st.slider("Nombre de sources", 1, 8, 3)
-    if st.button("🗑️ Nouvelle conversation"):
-        st.session_state.messages = []
-    st.markdown("##### Questions récentes")
-    for i, (date, q) in enumerate(lire_historique()):
-        if st.button(f"{q}\n\n{date:%d/%m · %H:%M}", key=f"h{i}"):
-            question_choisie = q
-    st.caption("Gemini · ChromaDB · DuckDB")
+try:
+    nb_passages, base_ok = charger_collection().count(), True
+except Exception as e:
+    nb_passages, base_ok, erreur_base = 0, False, e
+nb_documents = len(list((ROOT / "data").glob("*.pdf")))
 
-# ---------- Conversation ----------
-if not st.session_state.messages and question_choisie is None:
-    st.markdown('<span class="eyebrow">Supervision bancaire · BCE</span>', unsafe_allow_html=True)
-    st.markdown('<h1 class="titre">Interrogez les textes réglementaires</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="sous-titre">Chaque réponse est rédigée à partir des passages les plus pertinents '
-                'des documents indexés, et ces sources restent consultables sous la réponse.</p>',
+# ---------- Barre latérale ----------
+with st.sidebar:
+    st.markdown('<div class="brand"><span class="brand-mark">§</span><div>'
+                '<div class="brand-name">RAG Réglementaire</div>'
+                '<div class="brand-sub">Supervision bancaire · BCE / EBA</div></div></div>',
                 unsafe_allow_html=True)
+    if base_ok:
+        st.markdown(f'<span class="statut"><span>En ligne · <b>{nb_passages}</b> passages</span></span>', unsafe_allow_html=True)
+    else:
+        st.markdown('<span class="statut ko">Base vectorielle indisponible</span>', unsafe_allow_html=True)
+        st.caption(str(erreur_base))
+
+    st.markdown('<div class="nav-label">Réglages</div>', unsafe_allow_html=True)
+    n_sources = st.slider("Passages consultés par question", 1, 8, 3)
+    if st.button("Nouvelle conversation", icon=":material/add_comment:"):
+        st.session_state.messages = []
+
+    st.markdown('<div class="nav-label">Questions récentes</div>', unsafe_allow_html=True)
+    historique = lire_historique()
+    if not historique:
+        st.caption("Aucune question pour l'instant.")
+    for i, (date, q) in enumerate(historique):
+        if st.button(f"{q}  \n*{date:%d/%m · %H:%M}*", key=f"h{i}"):
+            question_choisie = q
+
+    st.markdown('<div class="nav-label">Pipeline</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="model-box"><b>Recherche</b> · ChromaDB, embeddings all-MiniLM-L6-v2<br>'
+                f'<b>Rédaction</b> · {MODELE_GEMINI}<br>'
+                f'<b>Traçabilité</b> · journal DuckDB</div>', unsafe_allow_html=True)
+
+# ---------- En-tête ----------
+st.markdown(
+    '<div class="header"><div>'
+    '<div class="eyebrow">Supervision bancaire européenne</div>'
+    '<h1 class="page-title">Interroger la <em>réglementation</em> bancaire</h1>'
+    '<div class="page-sub">Chaque réponse est rédigée à partir des passages les plus proches de la question '
+    'dans les documents indexés ; ces passages restent consultables sous la réponse.</div></div>'
+    f'<div class="meta">{chip("Document", "BCE · Credit underwriting")}{chip("Passages", nb_passages)}'
+    f'{chip("LLM", "Gemini")}</div></div>',
+    unsafe_allow_html=True,
+)
+
+# ---------- Accueil ----------
+if not st.session_state.messages and question_choisie is None:
+    cols = st.columns(4)
+    cartes = [
+        kpi("Documents", nb_documents, "PDF réglementaires indexés"),
+        kpi("Passages", nb_passages, "≈ 1 000 caractères chacun", "accent"),
+        kpi("Questions posées", nombre_questions(), "journalisées dans DuckDB"),
+        kpi("Recherche", "Sémantique", "MiniLM-L6-v2 · ChromaDB", "small"),
+    ]
+    for col, carte in zip(cols, cartes):
+        col.markdown(carte, unsafe_allow_html=True)
+
+    st.markdown('<div class="insight"><span class="insight-tag">Comment ça marche</span>'
+                'La question est comparée aux passages des documents ; les <b>plus proches</b> sont transmis à '
+                'Gemini, qui rédige une réponse <b>uniquement à partir de ces extraits</b>.</div>',
+                unsafe_allow_html=True)
+
+    # Streamlit colle la page au champ de saisie : on remonte en haut pour afficher le titre.
+    script = ("<script>[150, 600, 1200].forEach(t => setTimeout(() => {"
+              "const m = window.parent.document.querySelector('.stMain'); if (m) m.scrollTo(0, 0);}, t));</script>")
+    if hasattr(st, "iframe"):  # Streamlit récent
+        st.iframe(script, height=1)
+    else:
+        import streamlit.components.v1 as components
+        components.html(script, height=0)
+    st.markdown('<div class="section-label">Questions suggérées</div>', unsafe_allow_html=True)
     cols = st.columns(2)
     for i, (etiquette, q) in enumerate(SUGGESTIONS):
-        if cols[i % 2].button(f"**{etiquette}**\n\n{q}", key=f"s{i}", use_container_width=True):
+        if cols[i % 2].button(f"**{etiquette}**  \n{q}", key=f"s{i}", use_container_width=True):
             question_choisie = q
 
+# ---------- Conversation ----------
 for m in st.session_state.messages:
-    with st.chat_message(m["role"], avatar="🧑‍💼" if m["role"] == "user" else "⚖️"):
+    with st.chat_message(m["role"], avatar=AVATARS[m["role"]]):
         if m["role"] == "user":
-            st.markdown(m["contenu"])
+            st.markdown(f'<div class="question">{html.escape(m["contenu"])}</div>', unsafe_allow_html=True)
         else:
             afficher_reponse(m["contenu"])
 
@@ -244,13 +308,15 @@ question = (saisie or question_choisie or "").strip()
 
 if len(question) >= 3:
     st.session_state.messages.append({"role": "user", "contenu": question})
-    with st.chat_message("user", avatar="🧑‍💼"):
-        st.markdown(question)
-    with st.chat_message("assistant", avatar="⚖️"):
+    with st.chat_message("user", avatar=AVATARS["user"]):
+        st.markdown(f'<div class="question">{html.escape(question)}</div>', unsafe_allow_html=True)
+    with st.chat_message("assistant", avatar=AVATARS["assistant"]):
         with st.spinner("Recherche des passages et rédaction de la réponse…"):
             r = repondre(question, n_sources)
         afficher_reponse(r)
     st.session_state.messages.append({"role": "assistant", "contenu": r})
     st.rerun()
 
-st.caption("Les réponses sont générées par IA à partir des documents indexés : vérifiez toujours le texte source.")
+st.markdown('<div class="footer">Réponses générées par IA à partir des documents indexés : vérifiez toujours '
+            'le texte source. · <code>Gemini</code> · <code>ChromaDB</code> · <code>DuckDB</code></div>',
+            unsafe_allow_html=True)
