@@ -137,7 +137,13 @@ Question : {question}
     cle = lire_cle_gemini()
     client = client_gemini(cle) if cle else None
     if client is None:
-        texte, ok = "Clé GEMINI_API_KEY manquante : ajoutez-la dans les *Secrets* de l'application.", False
+        try:
+            noms = ", ".join(f"`{n}`" for n in st.secrets.keys()) or "aucun"
+        except Exception:
+            noms = "aucun (fichier de secrets introuvable)"
+        texte = ("Clé GEMINI_API_KEY manquante : ajoutez-la dans les *Secrets* de l'application, "
+                 f"sous la forme `GEMINI_API_KEY = \"votre_clé\"`. Secrets trouvés : {noms}.")
+        ok = False
     else:
         try:
             texte, ok = client.models.generate_content(model=MODELE_GEMINI, contents=prompt).text, True
