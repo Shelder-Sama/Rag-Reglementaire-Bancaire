@@ -7,4 +7,4 @@ python-dotenv
 pydantic
 sentence-transformers
 pypdf
-streamlit
+streamlit>=1.51.0
